@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Цели 2027</title>
+<meta name="claude:search" content="Мобильный трекер личных целей на 2027 год в формате мини-приложения. Три вкладки: чек-лист на день, прогресс по трём целям (доход студии, здоровье, восстановление), вес и замеры с графиком. Тёплые морские цвета, данные хранятся в браузере.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@500;600&display=swap&subset=cyrillic" rel="stylesheet">
+<style>
+/* Layout: одна колонка до 480px, нижняя панель вкладок, карточки по ролям */
+:root{
+  --ink:#10303a; --muted:#5d7780; --bg:#eef6f6; --card:#ffffff; --line:#d6e5e7;
+  --sea:#0f7c8a; --sea-soft:#d5edf0; --coral:#df5a4c; --ok:#2b8a57;
+  --display:'Unbounded','Onest',system-ui,sans-serif; --body:'Onest',system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ink:#e4f0f1; --muted:#9bb5ba; --bg:#0c1d22; --card:#13292f; --line:#24424a;
+    --sea:#4fc3d1; --sea-soft:#17363d; --coral:#f0786b; --ok:#5cc58b; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --ink:#e4f0f1; --muted:#9bb5ba; --bg:#0c1d22; --card:#13292f; --line:#24424a;
+  --sea:#4fc3d1; --sea-soft:#17363d; --coral:#f0786b; --ok:#5cc58b; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.4;
+  padding:env(safe-area-inset-top) 0 calc(76px + env(safe-area-inset-bottom))}
+.wrap{max-width:480px;margin:0 auto;padding:16px}
+h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance}
+h1{font-size:22px;line-height:1.2}
+h2{font-size:15px;margin-bottom:10px}
+.hero{background:var(--sea);color:#fff;border-radius:20px;padding:18px;margin-bottom:14px}
+:root[data-theme="dark"] .hero,:root:not([data-theme="light"]) .hero{--hero-text:#06222a}
+.hero small{display:block;opacity:.85;font-size:13px;margin-bottom:6px}
+.hero .big{font-family:var(--display);font-size:28px;font-weight:600;margin-top:10px;font-variant-numeric:tabular-nums}
+.hero .sub{font-size:14px;opacity:.9;margin-top:2px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .hero{background:#17535c}}
+:root[data-theme="dark"] .hero{background:#17535c}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.muted{color:var(--muted);font-size:13px}
+.row{display:flex;align-items:center;gap:12px}
+.row.between{justify-content:space-between}
+.check{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
+.check:first-of-type{border-top:0}
+.check input{position:absolute;opacity:0;pointer-events:none}
+.box{flex:none;width:26px;height:26px;border-radius:8px;border:2px solid var(--sea);display:grid;place-items:center;margin-top:1px}
+.box svg{width:16px;height:16px;stroke:#fff;fill:none;stroke-width:3;opacity:0}
+.check input:checked + .box{background:var(--sea)}
+.check input:checked + .box svg{opacity:1}
+:root[data-theme="dark"] .check input:checked + .box svg{stroke:#06222a}
+.check input:focus-visible + .box{outline:3px solid var(--coral);outline-offset:2px}
+.check .t{font-weight:500}
+.check input:checked ~ .tx .t{text-decoration:line-through;color:var(--muted)}
+.bar{height:10px;border-radius:99px;background:var(--sea-soft);overflow:hidden;margin:10px 0 6px}
+.bar i{display:block;height:100%;background:var(--sea);border-radius:99px;transition:width .3s}
+.num{font-family:var(--display);font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.stepper{display:flex;align-items:center;gap:10px}
+.stepper button,.btn{font:inherit;font-weight:600;border:0;border-radius:12px;padding:10px 14px;background:var(--sea);color:#fff;cursor:pointer;min-height:44px}
+:root[data-theme="dark"] .btn,:root[data-theme="dark"] .stepper button{color:#06222a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn,:root:not([data-theme="light"]) .stepper button{color:#06222a}}
+.stepper button{width:44px;padding:0;font-size:20px;background:var(--sea-soft);color:var(--ink)}
+.stepper output{min-width:36px;text-align:center;font-family:var(--display);font-weight:600;font-size:18px;font-variant-numeric:tabular-nums}
+.btn.ghost{background:var(--sea-soft);color:var(--ink)}
+.btn.small{min-height:36px;padding:6px 10px;font-size:14px}
+input[type=number],input[type=text],input[type=date]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;width:100%}
+input:focus-visible,button:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+label.f{display:block;font-size:13px;color:var(--muted)}
+label.f input{margin-top:4px}
+.ms{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:15px}
+.ms:first-of-type{border-top:0}
+.pill{font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px;background:var(--sea-soft);color:var(--ink);white-space:nowrap;align-self:flex-start}
+.pill.ok{background:var(--ok);color:#fff}
+:root[data-theme="dark"] .pill.ok{color:#06222a}
+.hist{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:15px;font-variant-numeric:tabular-nums}
+.hist button{font:inherit;font-size:13px;color:var(--muted);background:none;border:0;padding:8px;cursor:pointer}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));z-index:5}
+nav .in{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+nav button{font:inherit;font-weight:600;font-size:14px;border:0;border-radius:12px;padding:12px 6px;background:transparent;color:var(--muted);cursor:pointer;min-height:48px}
+nav button[aria-current="true"]{background:var(--sea-soft);color:var(--ink)}
+svg.spark{width:100%;height:auto;display:block}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <section class="hero" aria-live="polite">
+    <small id="heroDate"></small>
+    <h1>Мои три цели на 2027</h1>
+    <div class="big" id="heroBig"></div>
+    <div class="sub" id="heroSub"></div>
+  </section>
+  <main id="view"></main>
+</div>
+<nav><div class="in" id="tabs">
+  <button data-tab="today" aria-current="true">Сегодня</button>
+  <button data-tab="goals">Цели</button>
+  <button data-tab="weight">Вес</button>
+</div></nav>
+
+<script>
+(function(){
+  var KEY='goals2027_v1', QUIT='2026-12-21', REV_GOAL=5000;
+  var mem=null;
+  function load(){try{var r=localStorage.getItem(KEY);if(r)return JSON.parse(r);}catch(e){}return mem;}
+  function def(){return {done:{},once:{},out:{},rev:[],w:[{d:'2026-12-11',kg:70,waist:null,hips:null}],tab:'today'};}
+  var S=Object.assign(def(),load()||{});
+  function save(){mem=S;try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+
+  function pad(n){return n<10?'0'+n:''+n;}
+  function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+  function parse(s){var p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2]);}
+  function daysBetween(a,b){return Math.round((Date.UTC.apply(null,b.split('-').map(function(x,i){return i==1?+x-1:+x;}))-Date.UTC.apply(null,a.split('-').map(function(x,i){return i==1?+x-1:+x;})))/864e5);}
+  function dayWord(n){var a=Math.abs(n)%100,b=a%10;if(a>10&&a<20)return 'дней';if(b==1)return 'день';if(b>1&&b<5)return 'дня';return 'дней';}
+  function esc(s){var d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML;}
+  function today(){return ymd(new Date());}
+  function weekStart(){var d=new Date();var k=(d.getDay()+6)%7;d.setDate(d.getDate()-k);return ymd(d);}
+  function countFlag(flag,from,to){var n=0;for(var k in S.done){if(k>=from&&k<=to&&S.done[k]&&S.done[k][flag])n++;}return n;}
+  function getDay(k){if(!S.done[k])S.done[k]={};return S.done[k];}
+  function getOut(k){if(!S.out[k])S.out[k]={sent:0,rep:0};return S.out[k];}
+  function fmtMoney(n){return '$'+Math.round(n).toLocaleString('ru-RU');}
+  function streak(){
+    var d=new Date(),n=0,k=ymd(d);
+    if(!(S.done[k]&&S.done[k].smoke))d.setDate(d.getDate()-1);
+    while(true){k=ymd(d);if(k<QUIT||!(S.done[k]&&S.done[k].smoke))break;n++;d.setDate(d.getDate()-1);}
+    return n;
+  }
+  function lastKg(){var w=S.w.slice().sort(function(a,b){return a.d<b.d?-1:1;});return w[w.length-1].kg;}
+  function monthKey(k){return k.slice(0,7);}
+  function monthRev(m){var s=0,c=0;S.rev.forEach(function(r){if(monthKey(r.d)==m){s+=r.usd;c++;}});return {sum:s,cnt:c};}
+
+  function check(act,id,checked,title,meta){
+    return '<label class="check"><input type="checkbox" data-act="'+act+'" data-id="'+id+'"'+(checked?' checked':'')+'>'+
+      '<span class="box"><svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg></span>'+
+      '<span class="tx"><span class="t">'+title+'</span>'+(meta?'<br><span class="muted">'+meta+'</span>':'')+'</span></label>';
+  }
+
+  function renderHero(){
+    var t=today(), d=new Date();
+    document.getElementById('heroDate').textContent=d.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
+    var big,sub;
+    if(t<QUIT){var n=daysBetween(t,QUIT);big=n+' '+dayWord(n);sub='до последней сигареты, 21 декабря';}
+    else if(t==QUIT){big='Сегодня';sub='последняя сигарета, день первый';}
+    else {var s=streak();big=s+' '+dayWord(s);sub='без сигарет подряд';}
+    document.getElementById('heroBig').textContent=big;
+    document.getElementById('heroSub').textContent=sub;
+  }
+
+  function viewToday(){
+    var t=today(), ws=weekStart(), day=S.done[t]||{}, o=S.out[t]||{sent:0,rep:0};
+    var trainT=t<'2027-01-01'?2:3;
+    var tr=countFlag('train',ws,t), sea=countFlag('sea',ws,t);
+    var h='<div class="card"><h2>Сегодня</h2>';
+    h+=check('day','train',!!day.train,'Тренировка во дворе','йога, турник, брусья · на этой неделе '+tr+' из '+trainT);
+    h+=check('day','sea',!!day.sea,'Море или пляж','длинный поход раз в неделю · на этой неделе '+sea);
+    if(t>=QUIT)h+=check('day','smoke',!!day.smoke,'День без сигарет','отметьте вечером');
+    h+='</div>';
+    h+='<div class="card"><h2>Аутрич студии</h2>'+
+      '<div class="row between"><div><div class="t">Писем сегодня</div><div class="muted">цель 30 в день</div></div>'+
+      '<div class="stepper"><button data-act="out" data-id="sent" data-d="-5" aria-label="Минус 5">−</button><output>'+o.sent+'</output><button data-act="out" data-id="sent" data-d="5" aria-label="Плюс 5">+</button></div></div>'+
+      '<div class="row between" style="margin-top:12px"><div><div class="t">Ответов сегодня</div><div class="muted">любых, включая отказы</div></div>'+
+      '<div class="stepper"><button data-act="out" data-id="rep" data-d="-1" aria-label="Минус 1">−</button><output>'+o.rep+'</output><button data-act="out" data-id="rep" data-d="1" aria-label="Плюс 1">+</button></div></div></div>';
+    var once=[
+      ['massage','Массаж, 12 декабря в 10:00','подарок себе на день рождения'],
+      ['support','Выбрать поддержку для отказа от курения','врач или никотинзаместительные средства'],
+      ['tell','Сказать близкому человеку о дате 21.12',''],
+      ['clear','21.12 убрать сигареты, зажигалки, пепельницы','']
+    ];
+    h+='<div class="card"><h2>Сделать один раз</h2>';
+    once.forEach(function(x){h+=check('once',x[0],!!S.once[x[0]],x[1],x[2]);});
+    h+='</div>';
+    return h;
+  }
+
+  function viewGoals(){
+    var t=today(), m=monthKey(t), mr=monthRev(m), tot=S.rev.reduce(function(s,r){return s+r.usd;},0);
+    var sent=0,rep=0;for(var k in S.out){sent+=S.out[k].sent||0;rep+=S.out[k].rep||0;}
+    var rate=sent?Math.round(rep/sent*1000)/10:0;
+    var pct=Math.min(100,Math.round(mr.sum/REV_GOAL*100));
+    var h='<div class="card"><h2>1. Студия: $5000 в месяц к июню</h2>'+
+      '<div class="num">'+fmtMoney(mr.sum)+'</div><div class="muted">за этот месяц, оплат: '+mr.cnt+' · всего '+fmtMoney(tot)+'</div>'+
+      '<div class="bar"><i style="width:'+pct+'%"></i></div><div class="muted">'+pct+'% от $5000</div>'+
+      '<div class="muted" style="margin-top:8px">Писем всего: '+sent+' · ответов: '+rep+(sent?' ('+String(rate).replace('.',',')+'%)':'')+'</div>';
+    var jan=monthRev('2027-01').cnt, mar=monthRev('2027-03').cnt, jun=monthRev('2027-06');
+    h+='<div style="margin-top:10px">'+
+      '<div class="ms"><span>Январь: 1–2 оплаты от тёплых контактов</span><span class="pill'+(jan>=1?' ok':'')+'">'+jan+'</span></div>'+
+      '<div class="ms"><span>Март: 2 оплаты за месяц</span><span class="pill'+(mar>=2?' ok':'')+'">'+mar+'</span></div>'+
+      '<div class="ms"><span>Июнь: 4–5 оплат и $5000</span><span class="pill'+(jun.cnt>=4&&jun.sum>=REV_GOAL?' ok':'')+'">'+jun.cnt+'</span></div></div>';
+    h+='<div class="grid2" style="margin-top:12px"><label class="f">Сумма, $<input type="number" id="revAmt" inputmode="decimal" min="0" step="1" placeholder="1200"></label>'+
+      '<label class="f">Заметка<input type="text" id="revNote" maxlength="40" placeholder="клиент"></label></div>'+
+      '<button class="btn" style="margin-top:10px;width:100%" data-act="addrev">Записать оплату</button>';
+    var lastRev=S.rev.slice().reverse().slice(0,4);
+    lastRev.forEach(function(r){var i=S.rev.indexOf(r);h+='<div class="hist"><span>'+esc(r.d)+' · '+fmtMoney(r.usd)+(r.note?' · '+esc(r.note):'')+'</span><button data-act="delrev" data-id="'+i+'" aria-label="Удалить запись">Удалить</button></div>';});
+    h+='</div>';
+
+    var kg=lastKg(), wp=Math.max(0,Math.min(100,Math.round((70-kg)/8*100)));
+    var ws=weekStart(), tr=countFlag('train',ws,t), trainT=t<'2027-01-01'?2:3;
+    h+='<div class="card"><h2>2. Здоровье: 62 кг к 31 июля</h2>'+
+      '<div class="num">'+String(kg).replace('.',',')+' кг</div><div class="muted">старт 70 · цель 62 · осталось '+String(Math.max(0,Math.round((kg-62)*10)/10)).replace('.',',')+' кг</div>'+
+      '<div class="bar"><i style="width:'+wp+'%"></i></div>'+
+      '<div class="ms"><span>67 кг к 31 марта</span><span class="pill'+(kg<=67?' ok':'')+'">'+(kg<=67?'есть':'в пути')+'</span></div>'+
+      '<div class="ms"><span>64 кг к 30 июня</span><span class="pill'+(kg<=64?' ok':'')+'">'+(kg<=64?'есть':'в пути')+'</span></div>'+
+      '<div class="ms"><span>62 кг к 31 июля</span><span class="pill'+(kg<=62?' ok':'')+'">'+(kg<=62?'есть':'в пути')+'</span></div>'+
+      '<div class="ms"><span>Без сигарет с 21.12</span><span class="pill'+(streak()>0?' ok':'')+'">'+streak()+' '+dayWord(streak())+'</span></div>'+
+      '<div class="ms"><span>Тренировки на этой неделе</span><span class="pill'+(tr>=trainT?' ok':'')+'">'+tr+' из '+trainT+'</span></div></div>';
+
+    var monthStart=m+'-01', monthEnd=m+'-31', seaM=countFlag('sea',monthStart,monthEnd);
+    h+='<div class="card"><h2>3. Восстановление</h2>'+
+      '<div class="ms"><span>Массаж 12.12</span><span class="pill'+(S.once.massage?' ok':'')+'">'+(S.once.massage?'готово':'впереди')+'</span></div>'+
+      '<div class="ms"><span>Море или пляж в этом месяце</span><span class="pill">'+seaM+'</span></div>'+
+      '<div class="muted" style="margin-top:6px">Один длинный поход в неделю обязателен, короткие выходы к морю по настроению.</div></div>';
+    return h;
+  }
+
+  function spark(){
+    var w=S.w.slice().sort(function(a,b){return a.d<b.d?-1:1;});
+    var W=320,H=130,P=22, lo=Math.min(61,Math.min.apply(null,w.map(function(x){return x.kg;}))-0.5), hi=Math.max(71,Math.max.apply(null,w.map(function(x){return x.kg;}))+0.5);
+    function y(v){return P+(hi-v)/(hi-lo)*(H-2*P);}
+    function x(i){return w.length==1?W/2:P+i*(W-2*P)/(w.length-1);}
+    var pts=w.map(function(p,i){return x(i)+','+y(p.kg);}).join(' ');
+    var s='<svg class="spark" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="График веса">';
+    s+='<line x1="'+P+'" x2="'+(W-P)+'" y1="'+y(62)+'" y2="'+y(62)+'" stroke="var(--coral)" stroke-width="1.5" stroke-dasharray="5 4"/>';
+    s+='<text x="'+(W-P)+'" y="'+(y(62)-5)+'" text-anchor="end" font-size="11" fill="var(--coral)">цель 62</text>';
+    s+='<polyline points="'+pts+'" fill="none" stroke="var(--sea)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>';
+    w.forEach(function(p,i){s+='<circle cx="'+x(i)+'" cy="'+y(p.kg)+'" r="'+(i==w.length-1?5:3.5)+'" fill="var(--sea)"/>';});
+    var last=w[w.length-1];
+    s+='<text x="'+x(w.length-1)+'" y="'+(y(last.kg)-10)+'" text-anchor="'+(w.length==1?'middle':'end')+'" font-size="12" font-weight="600" fill="var(--ink)">'+String(last.kg).replace('.',',')+'</text>';
+    return s+'</svg>';
+  }
+
+  function viewWeight(){
+    var w=S.w.slice().sort(function(a,b){return a.d<b.d?1:-1;});
+    var first=S.w.slice().sort(function(a,b){return a.d<b.d?-1:1;})[0];
+    var delta=Math.round((lastKg()-first.kg)*10)/10;
+    var h='<div class="card"><h2>Вес и замеры</h2>'+spark()+
+      '<div class="muted">Изменение с начала: '+(delta>0?'+':'')+String(delta).replace('.',',')+' кг</div></div>';
+    h+='<div class="card"><h2>Новая запись</h2><div class="grid2"><label class="f">Дата<input type="date" id="wD" value="'+today()+'"></label>'+
+      '<label class="f">Вес, кг<input type="number" id="wK" inputmode="decimal" step="0.1" min="30" max="200" placeholder="69,5"></label></div>'+
+      '<div class="grid2" style="margin-top:10px"><label class="f">Талия, см<input type="number" id="wW" inputmode="decimal" step="0.5" min="30" max="200"></label>'+
+      '<label class="f">Бёдра, см<input type="number" id="wH" inputmode="decimal" step="0.5" min="30" max="200"></label></div>'+
+      '<button class="btn" style="margin-top:12px;width:100%" data-act="addw">Сохранить</button>'+
+      '<div class="muted" style="margin-top:8px">Первую запись с замерами талии и бёдер лучше сделать сегодня: это ваша точка отсчёта.</div></div>';
+    h+='<div class="card"><h2>История</h2>';
+    w.forEach(function(r){var i=S.w.indexOf(r);
+      var m=[];if(r.waist)m.push('талия '+r.waist);if(r.hips)m.push('бёдра '+r.hips);
+      h+='<div class="hist"><span>'+esc(r.d)+' · <b>'+String(r.kg).replace('.',',')+' кг</b>'+(m.length?' · '+m.join(', '):'')+'</span>'+
+        (S.w.length>1?'<button data-act="delw" data-id="'+i+'" aria-label="Удалить запись">Удалить</button>':'')+'</div>';});
+    return h+'</div>';
+  }
+
+  function render(){
+    renderHero();
+    var v=document.getElementById('view');
+    v.innerHTML=S.tab=='goals'?viewGoals():S.tab=='weight'?viewWeight():viewToday();
+    document.querySelectorAll('#tabs button').forEach(function(b){b.setAttribute('aria-current',b.dataset.tab==S.tab?'true':'false');});
+  }
+
+  document.getElementById('tabs').addEventListener('click',function(e){
+    var b=e.target.closest('button[data-tab]');if(!b)return;S.tab=b.dataset.tab;save();render();window.scrollTo(0,0);
+  });
+
+  document.getElementById('view').addEventListener('change',function(e){
+    var el=e.target;if(!el.dataset||!el.dataset.act)return;
+    if(el.dataset.act=='day'){getDay(today())[el.dataset.id]=el.checked;save();render();}
+    if(el.dataset.act=='once'){S.once[el.dataset.id]=el.checked;save();render();}
+  });
+
+  document.getElementById('view').addEventListener('click',function(e){
+    var b=e.target.closest('button[data-act]');if(!b)return;
+    var a=b.dataset.act,id=b.dataset.id;
+    if(a=='out'){var o=getOut(today());o[id]=Math.max(0,(o[id]||0)+Number(b.dataset.d));save();render();}
+    if(a=='addrev'){
+      var amt=parseFloat(document.getElementById('revAmt').value);
+      if(!(amt>0)){document.getElementById('revAmt').focus();return;}
+      S.rev.push({d:today(),usd:amt,note:document.getElementById('revNote').value.trim()});save();render();
+    }
+    if(a=='delrev'){S.rev.splice(Number(id),1);save();render();}
+    if(a=='addw'){
+      var kg=parseFloat(String(document.getElementById('wK').value).replace(',','.'));
+      var d=document.getElementById('wD').value||today();
+      if(!(kg>0)){document.getElementById('wK').focus();return;}
+      var wa=parseFloat(document.getElementById('wW').value),hi=parseFloat(document.getElementById('wH').value);
+      S.w.push({d:d,kg:kg,waist:wa>0?wa:null,hips:hi>0?hi:null});save();render();
+    }
+    if(a=='delw'){if(S.w.length>1){S.w.splice(Number(id),1);save();render();}}
+  });
+
+  try{if(window.Telegram&&window.Telegram.WebApp){window.Telegram.WebApp.ready();window.Telegram.WebApp.expand();}}catch(e){}
+  render();
+})();
+</script>
+</body>
+</html>
