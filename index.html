@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Цели 2027</title>
-<meta name="claude:search" content="Мобильный трекер личных целей на 2027 год в формате мини-приложения. Три вкладки: чек-лист на день, прогресс по трём целям (доход студии, здоровье, восстановление), вес и замеры с графиком. Тёплые морские цвета, данные хранятся в браузере.">
+<meta name="claude:search" content="Мобильный трекер личных целей на 2027 год в формате мини-приложения. Четыре вкладки: чек-лист на день со своими привычками, прогресс по трём целям (доход студии, здоровье, восстановление), итог недели с графиками и счётчик экономии, вес и замеры с графиком. Тёплые морские цвета, данные сохраняются в браузере и в облаке Telegram.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@500;600&display=swap&subset=cyrillic" rel="stylesheet">
@@ -81,10 +81,20 @@ label.f input{margin-top:4px}
 .hist{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:15px;font-variant-numeric:tabular-nums}
 .hist button{font:inherit;font-size:13px;color:var(--muted);background:none;border:0;padding:8px;cursor:pointer}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));z-index:5}
-nav .in{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-nav button{font:inherit;font-weight:600;font-size:14px;border:0;border-radius:12px;padding:12px 6px;background:transparent;color:var(--muted);cursor:pointer;min-height:48px}
+nav .in{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+nav button{font:inherit;font-weight:600;font-size:13px;border:0;border-radius:12px;padding:12px 6px;background:transparent;color:var(--muted);cursor:pointer;min-height:48px}
 nav button[aria-current="true"]{background:var(--sea-soft);color:var(--ink)}
 svg.spark{width:100%;height:auto;display:block}
+
+.add-row{display:flex;gap:8px;margin-top:10px}
+.add-row input{flex:1}
+.chart{margin-top:6px}
+.chart .cap{min-height:20px;margin-top:4px}
+rect.hit{fill:transparent;cursor:pointer}
+details{margin-top:8px;font-size:14px}
+details summary{cursor:pointer;color:var(--muted);padding:6px 0}
+.sync{margin:4px 2px 12px;text-align:center}
+.save-note{font-size:13px;color:var(--muted);margin-top:6px}
 .hidden{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -103,39 +113,90 @@ svg.spark{width:100%;height:auto;display:block}
 <nav><div class="in" id="tabs">
   <button data-tab="today" aria-current="true">Сегодня</button>
   <button data-tab="goals">Цели</button>
+  <button data-tab="stats">Итоги</button>
   <button data-tab="weight">Вес</button>
 </div></nav>
 
 <script>
 (function(){
   var KEY='goals2027_v1', QUIT='2026-12-21', REV_GOAL=5000;
-  var mem=null;
+  var mem=null, editHabits=false;
+  var TG=null, CS=null;
+  try{
+    TG=window.Telegram&&window.Telegram.WebApp||null;
+    if(TG&&TG.CloudStorage&&TG.isVersionAtLeast&&TG.isVersionAtLeast('6.9'))CS=TG.CloudStorage;
+  }catch(e){}
+
+  function def(){return {done:{},once:{},out:{},rev:[],w:[{d:'2026-12-11',kg:70,waist:null,hips:null}],tab:'today',habits:[],cfg:{perDay:0,price:0,pack:20,cur:'$',minPer:5},ts:0};}
   function load(){try{var r=localStorage.getItem(KEY);if(r)return JSON.parse(r);}catch(e){}return mem;}
-  function def(){return {done:{},once:{},out:{},rev:[],w:[{d:'2026-12-11',kg:70,waist:null,hips:null}],tab:'today'};}
-  var S=Object.assign(def(),load()||{});
-  function save(){mem=S;try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+  function merge(o){var d=def(),s=Object.assign(d,o||{});s.cfg=Object.assign(d.cfg,(o&&o.cfg)||{});if(!Array.isArray(s.habits))s.habits=[];return s;}
+  var S=merge(load());
+
+  var saveTimer=null, lastN=0;
+  function setSync(t){var el=document.getElementById('sync');if(el)el.textContent=t;}
+  function cloudSave(){
+    if(!CS)return;
+    var str=JSON.stringify(S), size=3500, n=Math.ceil(str.length/size), left=n+1, bad=false;
+    function done(err){if(err)bad=true;left--;if(left==0){setSync(bad?'Не удалось сохранить в Telegram, данные остались на этом устройстве':'Сохранено в Telegram');}}
+    for(var i=0;i<n;i++)CS.setItem('g'+i,str.slice(i*size,(i+1)*size),done);
+    CS.setItem('gn',String(n),done);
+    if(lastN>n){var rm=[];for(var j=n;j<lastN;j++)rm.push('g'+j);CS.removeItems(rm,function(){});}
+    lastN=n;
+  }
+  function save(){
+    S.ts=Date.now();mem=S;
+    try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
+    if(CS){setSync('Сохраняю в Telegram…');clearTimeout(saveTimer);saveTimer=setTimeout(cloudSave,500);}
+  }
+  function cloudLoad(){
+    if(!CS){setSync('Данные хранятся только в этом браузере');return;}
+    CS.getItem('gn',function(err,v){
+      var n=parseInt(v,10);
+      if(err||!n){cloudSave();return;}
+      lastN=n;
+      var keys=[];for(var i=0;i<n;i++)keys.push('g'+i);
+      CS.getItems(keys,function(err2,vals){
+        if(err2){setSync('Данные хранятся на этом устройстве');return;}
+        var s='';keys.forEach(function(k){s+=(vals&&vals[k])||'';});
+        try{
+          var o=JSON.parse(s);
+          if((o.ts||0)>(S.ts||0)){S=merge(o);mem=S;try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}render();setSync('Сохранено в Telegram');}
+          else if((S.ts||0)>(o.ts||0)){cloudSave();}
+          else setSync('Сохранено в Telegram');
+        }catch(e){setSync('Данные хранятся на этом устройстве');}
+      });
+    });
+  }
 
   function pad(n){return n<10?'0'+n:''+n;}
   function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
-  function parse(s){var p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2]);}
-  function daysBetween(a,b){return Math.round((Date.UTC.apply(null,b.split('-').map(function(x,i){return i==1?+x-1:+x;}))-Date.UTC.apply(null,a.split('-').map(function(x,i){return i==1?+x-1:+x;})))/864e5);}
+  function toUTC(s){var p=s.split('-');return Date.UTC(+p[0],+p[1]-1,+p[2]);}
+  function daysBetween(a,b){return Math.round((toUTC(b)-toUTC(a))/864e5);}
+  function shiftDay(s,n){var p=s.split('-');var d=new Date(+p[0],+p[1]-1,+p[2]+n);return ymd(d);}
   function dayWord(n){var a=Math.abs(n)%100,b=a%10;if(a>10&&a<20)return 'дней';if(b==1)return 'день';if(b>1&&b<5)return 'дня';return 'дней';}
   function esc(s){var d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML;}
+  function num(v){return String(v).replace('.',',');}
   function today(){return ymd(new Date());}
   function weekStart(){var d=new Date();var k=(d.getDay()+6)%7;d.setDate(d.getDate()-k);return ymd(d);}
+  function dm(s){return s.slice(8,10)+'.'+s.slice(5,7);}
   function countFlag(flag,from,to){var n=0;for(var k in S.done){if(k>=from&&k<=to&&S.done[k]&&S.done[k][flag])n++;}return n;}
+  function sumOut(field,from,to){var n=0;for(var k in S.out){if(k>=from&&k<=to)n+=S.out[k][field]||0;}return n;}
   function getDay(k){if(!S.done[k])S.done[k]={};return S.done[k];}
   function getOut(k){if(!S.out[k])S.out[k]={sent:0,rep:0};return S.out[k];}
   function fmtMoney(n){return '$'+Math.round(n).toLocaleString('ru-RU');}
   function streak(){
-    var d=new Date(),n=0,k=ymd(d);
-    if(!(S.done[k]&&S.done[k].smoke))d.setDate(d.getDate()-1);
-    while(true){k=ymd(d);if(k<QUIT||!(S.done[k]&&S.done[k].smoke))break;n++;d.setDate(d.getDate()-1);}
+    var k=today();
+    if(!(S.done[k]&&S.done[k].smoke))k=shiftDay(k,-1);
+    var n=0;
+    while(k>=QUIT&&S.done[k]&&S.done[k].smoke){n++;k=shiftDay(k,-1);}
     return n;
   }
-  function lastKg(){var w=S.w.slice().sort(function(a,b){return a.d<b.d?-1:1;});return w[w.length-1].kg;}
+  function smokeDays(){var n=0;for(var k in S.done){if(k>=QUIT&&S.done[k]&&S.done[k].smoke)n++;}return n;}
+  function sortedW(){return S.w.slice().sort(function(a,b){return a.d<b.d?-1:1;});}
+  function lastKg(){var w=sortedW();return w[w.length-1].kg;}
   function monthKey(k){return k.slice(0,7);}
   function monthRev(m){var s=0,c=0;S.rev.forEach(function(r){if(monthKey(r.d)==m){s+=r.usd;c++;}});return {sum:s,cnt:c};}
+  function trainTarget(t){return t<'2027-01-01'?2:3;}
 
   function check(act,id,checked,title,meta){
     return '<label class="check"><input type="checkbox" data-act="'+act+'" data-id="'+id+'"'+(checked?' checked':'')+'>'+
@@ -156,13 +217,22 @@ svg.spark{width:100%;height:auto;display:block}
 
   function viewToday(){
     var t=today(), ws=weekStart(), day=S.done[t]||{}, o=S.out[t]||{sent:0,rep:0};
-    var trainT=t<'2027-01-01'?2:3;
+    var trainT=trainTarget(t);
     var tr=countFlag('train',ws,t), sea=countFlag('sea',ws,t);
     var h='<div class="card"><h2>Сегодня</h2>';
     h+=check('day','train',!!day.train,'Тренировка во дворе','йога, турник, брусья · на этой неделе '+tr+' из '+trainT);
     h+=check('day','sea',!!day.sea,'Море или пляж','длинный поход раз в неделю · на этой неделе '+sea);
     if(t>=QUIT)h+=check('day','smoke',!!day.smoke,'День без сигарет','отметьте вечером');
     h+='</div>';
+
+    h+='<div class="card"><div class="row between"><h2 style="margin:0">Свои привычки</h2><button class="btn ghost small" data-act="edithabits">'+(editHabits?'Готово':'Править')+'</button></div>';
+    if(!S.habits.length)h+='<p class="muted" style="margin:10px 0 0">Пока пусто. Добавьте привычку, например «Вода 2 литра» или «Лечь до 23:00».</p>';
+    S.habits.forEach(function(x){
+      h+=check('habit',x.id,!!day['h_'+x.id],esc(x.title),'на этой неделе '+countFlag('h_'+x.id,ws,t)+' '+dayWord(countFlag('h_'+x.id,ws,t)));
+      if(editHabits)h+='<button class="btn ghost small" style="margin:0 0 8px 38px" data-act="delhabit" data-id="'+x.id+'">Удалить «'+esc(x.title)+'»</button>';
+    });
+    h+='<div class="add-row"><input type="text" id="habitNew" maxlength="40" placeholder="Новая привычка" aria-label="Новая привычка"><button class="btn" data-act="addhabit">Добавить</button></div></div>';
+
     h+='<div class="card"><h2>Аутрич студии</h2>'+
       '<div class="row between"><div><div class="t">Писем сегодня</div><div class="muted">цель 30 в день</div></div>'+
       '<div class="stepper"><button data-act="out" data-id="sent" data-d="-5" aria-label="Минус 5">−</button><output>'+o.sent+'</output><button data-act="out" data-id="sent" data-d="5" aria-label="Плюс 5">+</button></div></div>'+
@@ -176,7 +246,7 @@ svg.spark{width:100%;height:auto;display:block}
     ];
     h+='<div class="card"><h2>Сделать один раз</h2>';
     once.forEach(function(x){h+=check('once',x[0],!!S.once[x[0]],x[1],x[2]);});
-    h+='</div>';
+    h+='</div><p class="muted sync" id="sync"></p>';
     return h;
   }
 
@@ -188,7 +258,7 @@ svg.spark{width:100%;height:auto;display:block}
     var h='<div class="card"><h2>1. Студия: $5000 в месяц к июню</h2>'+
       '<div class="num">'+fmtMoney(mr.sum)+'</div><div class="muted">за этот месяц, оплат: '+mr.cnt+' · всего '+fmtMoney(tot)+'</div>'+
       '<div class="bar"><i style="width:'+pct+'%"></i></div><div class="muted">'+pct+'% от $5000</div>'+
-      '<div class="muted" style="margin-top:8px">Писем всего: '+sent+' · ответов: '+rep+(sent?' ('+String(rate).replace('.',',')+'%)':'')+'</div>';
+      '<div class="muted" style="margin-top:8px">Писем всего: '+sent+' · ответов: '+rep+(sent?' ('+num(rate)+'%)':'')+'</div>';
     var jan=monthRev('2027-01').cnt, mar=monthRev('2027-03').cnt, jun=monthRev('2027-06');
     h+='<div style="margin-top:10px">'+
       '<div class="ms"><span>Январь: 1–2 оплаты от тёплых контактов</span><span class="pill'+(jan>=1?' ok':'')+'">'+jan+'</span></div>'+
@@ -202,9 +272,9 @@ svg.spark{width:100%;height:auto;display:block}
     h+='</div>';
 
     var kg=lastKg(), wp=Math.max(0,Math.min(100,Math.round((70-kg)/8*100)));
-    var ws=weekStart(), tr=countFlag('train',ws,t), trainT=t<'2027-01-01'?2:3;
+    var ws=weekStart(), tr=countFlag('train',ws,t), trainT=trainTarget(t);
     h+='<div class="card"><h2>2. Здоровье: 62 кг к 31 июля</h2>'+
-      '<div class="num">'+String(kg).replace('.',',')+' кг</div><div class="muted">старт 70 · цель 62 · осталось '+String(Math.max(0,Math.round((kg-62)*10)/10)).replace('.',',')+' кг</div>'+
+      '<div class="num">'+num(kg)+' кг</div><div class="muted">старт 70 · цель 62 · осталось '+num(Math.max(0,Math.round((kg-62)*10)/10))+' кг</div>'+
       '<div class="bar"><i style="width:'+wp+'%"></i></div>'+
       '<div class="ms"><span>67 кг к 31 марта</span><span class="pill'+(kg<=67?' ok':'')+'">'+(kg<=67?'есть':'в пути')+'</span></div>'+
       '<div class="ms"><span>64 кг к 30 июня</span><span class="pill'+(kg<=64?' ok':'')+'">'+(kg<=64?'есть':'в пути')+'</span></div>'+
@@ -220,8 +290,102 @@ svg.spark{width:100%;height:auto;display:block}
     return h;
   }
 
+  /* ---------- Итоги: неделя, графики, экономия ---------- */
+  function barPath(x,y,w,h,r){
+    r=Math.max(0,Math.min(r,w/2,h));
+    return 'M'+x+','+(y+h)+' L'+x+','+(y+r)+' Q'+x+','+y+' '+(x+r)+','+y+' L'+(x+w-r)+','+y+' Q'+(x+w)+','+y+' '+(x+w)+','+(y+r)+' L'+(x+w)+','+(y+h)+' Z';
+  }
+  function barChart(vals,labels,caps,target,capId,fmt,label){
+    var W=320,H=150,pl=34,pr=6,pt=18,pb=22,n=vals.length,iw=W-pl-pr,ih=H-pt-pb;
+    var mx=Math.max(target||0,Math.max.apply(null,vals),1)*1.1;
+    function y(v){return pt+ih-(v/mx)*ih;}
+    var step=iw/n,bw=Math.min(26,step*0.58);
+    var s='<svg class="spark" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(label)+'">';
+    [0,0.5,1].forEach(function(f){
+      var v=mx/1.1*f, yy=y(v);
+      s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+yy+'" y2="'+yy+'" stroke="var(--line)" stroke-width="1"/>';
+      s+='<text x="'+(pl-5)+'" y="'+(yy+3.5)+'" text-anchor="end" font-size="10" fill="var(--muted)">'+fmt(Math.round(v))+'</text>';
+    });
+    vals.forEach(function(v,i){
+      var x=pl+step*i+(step-bw)/2, hh=v/mx*ih;
+      if(v>0)s+='<path d="'+barPath(x,pt+ih-hh,bw,hh,4)+'" fill="var(--sea)" opacity="'+(i==n-1?1:0.55)+'"/>';
+      s+='<text x="'+(pl+step*i+step/2)+'" y="'+(H-6)+'" text-anchor="middle" font-size="10" fill="var(--muted)">'+esc(labels[i])+'</text>';
+      s+='<rect class="hit" x="'+(pl+step*i)+'" y="'+pt+'" width="'+step+'" height="'+(ih+pb)+'" data-for="'+capId+'" data-cap="'+esc(caps[i])+'"/>';
+    });
+    if(target){
+      var ty=y(target);
+      s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+ty+'" y2="'+ty+'" stroke="var(--coral)" stroke-width="1.5" stroke-dasharray="5 4"/>';
+      s+='<text x="'+(pl+3)+'" y="'+(ty-4)+'" font-size="10" font-weight="600" fill="var(--coral)">цель '+fmt(target)+'</text>';
+    }
+    var lv=vals[n-1];
+    if(lv>0)s+='<text x="'+(pl+step*(n-1)+step/2)+'" y="'+(y(lv)-5)+'" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)">'+fmt(lv)+'</text>';
+    return s+'</svg>';
+  }
+  function chartCard(title,svg,capId,capText,rows){
+    var h='<div class="card"><h2>'+title+'</h2><div class="chart">'+svg+'<div class="muted cap" id="'+capId+'" aria-live="polite">'+esc(capText)+'</div></div>';
+    h+='<details><summary>Данные таблицей</summary>';
+    rows.forEach(function(r){h+='<div class="ms"><span>'+esc(r[0])+'</span><span>'+esc(r[1])+'</span></div>';});
+    return h+'</details></div>';
+  }
+
+  function viewStats(){
+    var t=today(), ws=weekStart(), trainT=trainTarget(t);
+    var tr=countFlag('train',ws,t), sea=countFlag('sea',ws,t);
+    var sent=sumOut('sent',ws,t), rep=sumOut('rep',ws,t);
+    var wr=0,wc=0;S.rev.forEach(function(r){if(r.d>=ws&&r.d<=t){wr+=r.usd;wc++;}});
+    var h='<div class="card"><h2>Итог недели с '+dm(ws)+'</h2>';
+    h+='<div class="ms"><span>Тренировки</span><span class="pill'+(tr>=trainT?' ok':'')+'">'+tr+' из '+trainT+'</span></div>';
+    h+='<div class="ms"><span>Море или пляж</span><span class="pill'+(sea>=1?' ok':'')+'">'+sea+' из 1</span></div>';
+    if(t>=QUIT){var from=ws>QUIT?ws:QUIT, total=daysBetween(from,t)+1, sm=countFlag('smoke',from,t);
+      h+='<div class="ms"><span>Дней без сигарет</span><span class="pill'+(sm>=total?' ok':'')+'">'+sm+' из '+total+'</span></div>';}
+    else h+='<div class="ms"><span>Дней без сигарет</span><span class="pill">старт 21.12</span></div>';
+    h+='<div class="ms"><span>Письма, цель 150 в неделю</span><span class="pill'+(sent>=150?' ok':'')+'">'+sent+'</span></div>';
+    h+='<div class="ms"><span>Ответов'+(sent?' ('+num(Math.round(rep/sent*1000)/10)+'%)':'')+'</span><span class="pill">'+rep+'</span></div>';
+    h+='<div class="ms"><span>Оплат студии</span><span class="pill'+(wc>0?' ok':'')+'">'+wc+(wc?' · '+fmtMoney(wr):'')+'</span></div>';
+    S.habits.forEach(function(x){h+='<div class="ms"><span>'+esc(x.title)+'</span><span class="pill">'+countFlag('h_'+x.id,ws,t)+'</span></div>';});
+    var w=sortedW();
+    if(w.length>1){var d=Math.round((w[w.length-1].kg-w[w.length-2].kg)*10)/10;
+      h+='<div class="ms"><span>Вес с прошлой записи</span><span class="pill">'+(d>0?'+':'')+num(d)+' кг</span></div>';}
+    h+='</div>';
+
+    var labelsW=[],trV=[],trC=[],seV=[],snV=[],snC=[],rows1=[],rows2=[];
+    for(var i=7;i>=0;i--){
+      var s=shiftDay(ws,-7*i), e=shiftDay(s,6);
+      var a=countFlag('train',s,e), b=sumOut('sent',s,e);
+      labelsW.push(dm(s));trV.push(a);snV.push(b);
+      trC.push('Неделя с '+dm(s)+': тренировок '+a);snC.push('Неделя с '+dm(s)+': писем '+b);
+      rows1.push(['с '+dm(s),String(a)]);rows2.push(['с '+dm(s),String(b)]);
+    }
+    h+=chartCard('Тренировки по неделям',barChart(trV,labelsW,trC,trainT,'cap1',function(v){return String(v);},'Тренировки по неделям'),'cap1',trC[trC.length-1],rows1);
+    h+=chartCard('Письма по неделям',barChart(snV,labelsW,snC,150,'cap2',function(v){return String(v);},'Письма по неделям'),'cap2',snC[snC.length-1],rows2);
+
+    var mon=['2026-12','2027-01','2027-02','2027-03','2027-04','2027-05','2027-06','2027-07'];
+    var mn=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+    var rv=[],rl=[],rc=[],rrows=[],cur=monthKey(t),ci=0;
+    mon.forEach(function(mk,idx){var r=monthRev(mk);rv.push(r.sum);rl.push(mn[+mk.slice(5)-1]);rc.push(mn[+mk.slice(5)-1]+' '+mk.slice(0,4)+': '+fmtMoney(r.sum)+', оплат '+r.cnt);rrows.push([mn[+mk.slice(5)-1]+' '+mk.slice(0,4),fmtMoney(r.sum)]);if(mk<=cur)ci=idx;});
+    var rcap=rc[ci];
+    h+=chartCard('Выручка студии по месяцам',barChart(rv,rl,rc,REV_GOAL,'cap3',function(v){return v>=1000?(Math.round(v/100)/10)+'k':String(v);},'Выручка студии по месяцам'),'cap3',rcap,rrows);
+
+    var c=S.cfg, days=smokeDays();
+    h+='<div class="card"><h2>Экономия без сигарет</h2>';
+    if(c.perDay>0&&c.price>0&&c.pack>0){
+      var cigs=days*c.perDay, money=cigs*c.price/c.pack, hrs=Math.round(cigs*c.minPer/60*10)/10;
+      h+='<div class="num">'+Math.round(money).toLocaleString('ru-RU')+' '+esc(c.cur)+'</div><div class="muted">сэкономлено за '+days+' '+dayWord(days)+'</div>'+
+        '<div class="ms" style="margin-top:8px"><span>Сигарет не выкурено</span><span class="pill">'+cigs+'</span></div>'+
+        '<div class="ms"><span>Времени не ушло на курение</span><span class="pill">'+num(hrs)+' ч</span></div>';
+    } else h+='<p class="muted" style="margin:0">Заполните данные ниже, и здесь появятся деньги и время, которые вы сохраняете. Считаются только дни, отмеченные как «без сигарет».</p>';
+    h+='<details'+((c.perDay>0&&c.price>0)?'':' open')+'><summary>Настроить расчёт</summary>'+
+      '<div class="grid2"><label class="f">Сигарет в день раньше<input type="number" id="cfgPer" inputmode="decimal" min="0" value="'+(c.perDay||'')+'"></label>'+
+      '<label class="f">Цена пачки<input type="number" id="cfgPrice" inputmode="decimal" min="0" value="'+(c.price||'')+'"></label></div>'+
+      '<div class="grid3" style="margin-top:10px"><label class="f">В пачке<input type="number" id="cfgPack" inputmode="numeric" min="1" value="'+(c.pack||20)+'"></label>'+
+      '<label class="f">Валюта<input type="text" id="cfgCur" maxlength="6" value="'+esc(c.cur)+'"></label>'+
+      '<label class="f">Минут на 1<input type="number" id="cfgMin" inputmode="decimal" min="0" value="'+(c.minPer||5)+'"></label></div>'+
+      '<button class="btn" style="margin-top:10px;width:100%" data-act="savecfg">Сохранить</button></details></div>';
+    return h;
+  }
+
   function spark(){
-    var w=S.w.slice().sort(function(a,b){return a.d<b.d?-1:1;});
+    var w=sortedW();
     var W=320,H=130,P=22, lo=Math.min(61,Math.min.apply(null,w.map(function(x){return x.kg;}))-0.5), hi=Math.max(71,Math.max.apply(null,w.map(function(x){return x.kg;}))+0.5);
     function y(v){return P+(hi-v)/(hi-lo)*(H-2*P);}
     function x(i){return w.length==1?W/2:P+i*(W-2*P)/(w.length-1);}
@@ -232,16 +396,16 @@ svg.spark{width:100%;height:auto;display:block}
     s+='<polyline points="'+pts+'" fill="none" stroke="var(--sea)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>';
     w.forEach(function(p,i){s+='<circle cx="'+x(i)+'" cy="'+y(p.kg)+'" r="'+(i==w.length-1?5:3.5)+'" fill="var(--sea)"/>';});
     var last=w[w.length-1];
-    s+='<text x="'+x(w.length-1)+'" y="'+(y(last.kg)-10)+'" text-anchor="'+(w.length==1?'middle':'end')+'" font-size="12" font-weight="600" fill="var(--ink)">'+String(last.kg).replace('.',',')+'</text>';
+    s+='<text x="'+x(w.length-1)+'" y="'+(y(last.kg)-10)+'" text-anchor="'+(w.length==1?'middle':'end')+'" font-size="12" font-weight="600" fill="var(--ink)">'+num(last.kg)+'</text>';
     return s+'</svg>';
   }
 
   function viewWeight(){
     var w=S.w.slice().sort(function(a,b){return a.d<b.d?1:-1;});
-    var first=S.w.slice().sort(function(a,b){return a.d<b.d?-1:1;})[0];
+    var first=sortedW()[0];
     var delta=Math.round((lastKg()-first.kg)*10)/10;
     var h='<div class="card"><h2>Вес и замеры</h2>'+spark()+
-      '<div class="muted">Изменение с начала: '+(delta>0?'+':'')+String(delta).replace('.',',')+' кг</div></div>';
+      '<div class="muted">Изменение с начала: '+(delta>0?'+':'')+num(delta)+' кг</div></div>';
     h+='<div class="card"><h2>Новая запись</h2><div class="grid2"><label class="f">Дата<input type="date" id="wD" value="'+today()+'"></label>'+
       '<label class="f">Вес, кг<input type="number" id="wK" inputmode="decimal" step="0.1" min="30" max="200" placeholder="69,5"></label></div>'+
       '<div class="grid2" style="margin-top:10px"><label class="f">Талия, см<input type="number" id="wW" inputmode="decimal" step="0.5" min="30" max="200"></label>'+
@@ -251,7 +415,7 @@ svg.spark{width:100%;height:auto;display:block}
     h+='<div class="card"><h2>История</h2>';
     w.forEach(function(r){var i=S.w.indexOf(r);
       var m=[];if(r.waist)m.push('талия '+r.waist);if(r.hips)m.push('бёдра '+r.hips);
-      h+='<div class="hist"><span>'+esc(r.d)+' · <b>'+String(r.kg).replace('.',',')+' кг</b>'+(m.length?' · '+m.join(', '):'')+'</span>'+
+      h+='<div class="hist"><span>'+esc(r.d)+' · <b>'+num(r.kg)+' кг</b>'+(m.length?' · '+m.join(', '):'')+'</span>'+
         (S.w.length>1?'<button data-act="delw" data-id="'+i+'" aria-label="Удалить запись">Удалить</button>':'')+'</div>';});
     return h+'</div>';
   }
@@ -259,9 +423,12 @@ svg.spark{width:100%;height:auto;display:block}
   function render(){
     renderHero();
     var v=document.getElementById('view');
-    v.innerHTML=S.tab=='goals'?viewGoals():S.tab=='weight'?viewWeight():viewToday();
+    v.innerHTML=S.tab=='goals'?viewGoals():S.tab=='stats'?viewStats():S.tab=='weight'?viewWeight():viewToday();
     document.querySelectorAll('#tabs button').forEach(function(b){b.setAttribute('aria-current',b.dataset.tab==S.tab?'true':'false');});
+    if(S.tab=='today')setSync(CS?(saveTimer?'Сохраняю в Telegram…':'Сохранено в Telegram'):'Данные хранятся только в этом браузере');
   }
+
+  function numVal(id,dflt){var el=document.getElementById(id);var v=parseFloat(String(el&&el.value||'').replace(',','.'));return v>=0?v:dflt;}
 
   document.getElementById('tabs').addEventListener('click',function(e){
     var b=e.target.closest('button[data-tab]');if(!b)return;S.tab=b.dataset.tab;save();render();window.scrollTo(0,0);
@@ -270,10 +437,13 @@ svg.spark{width:100%;height:auto;display:block}
   document.getElementById('view').addEventListener('change',function(e){
     var el=e.target;if(!el.dataset||!el.dataset.act)return;
     if(el.dataset.act=='day'){getDay(today())[el.dataset.id]=el.checked;save();render();}
+    if(el.dataset.act=='habit'){getDay(today())['h_'+el.dataset.id]=el.checked;save();render();}
     if(el.dataset.act=='once'){S.once[el.dataset.id]=el.checked;save();render();}
   });
 
   document.getElementById('view').addEventListener('click',function(e){
+    var hit=e.target.closest('rect.hit');
+    if(hit){var cp=document.getElementById(hit.dataset.for);if(cp)cp.textContent=hit.dataset.cap;return;}
     var b=e.target.closest('button[data-act]');if(!b)return;
     var a=b.dataset.act,id=b.dataset.id;
     if(a=='out'){var o=getOut(today());o[id]=Math.max(0,(o[id]||0)+Number(b.dataset.d));save();render();}
@@ -291,10 +461,27 @@ svg.spark{width:100%;height:auto;display:block}
       S.w.push({d:d,kg:kg,waist:wa>0?wa:null,hips:hi>0?hi:null});save();render();
     }
     if(a=='delw'){if(S.w.length>1){S.w.splice(Number(id),1);save();render();}}
+    if(a=='addhabit'){
+      var inp=document.getElementById('habitNew'),title=inp.value.trim();
+      if(!title){inp.focus();return;}
+      S.habits.push({id:'h'+Date.now().toString(36),title:title});save();render();
+    }
+    if(a=='edithabits'){editHabits=!editHabits;render();}
+    if(a=='delhabit'){S.habits=S.habits.filter(function(x){return x.id!=id;});save();render();}
+    if(a=='savecfg'){
+      var cur=document.getElementById('cfgCur').value.trim()||'$';
+      S.cfg={perDay:numVal('cfgPer',0),price:numVal('cfgPrice',0),pack:numVal('cfgPack',20)||20,cur:cur.slice(0,6),minPer:numVal('cfgMin',5)};
+      save();render();
+    }
   });
 
-  try{if(window.Telegram&&window.Telegram.WebApp){window.Telegram.WebApp.ready();window.Telegram.WebApp.expand();}}catch(e){}
+  document.getElementById('view').addEventListener('keydown',function(e){
+    if(e.key=='Enter'&&e.target.id=='habitNew'){var btn=document.querySelector('button[data-act="addhabit"]');if(btn)btn.click();}
+  });
+
+  try{if(TG){TG.ready();TG.expand();}}catch(e){}
   render();
+  cloudLoad();
 })();
 </script>
 </body>
